@@ -1,0 +1,66 @@
+{% from "_macros.html" import icon %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Khalass{% endblock %} – Khalass</title>
+  <link rel="preload" href="/static/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ static_url('style.css') }}">
+</head>
+<body>
+  <header class="shell-header">
+    <a class="shell-name" href="/dashboard"><b>Khalass</b><span>Recouvrement</span></a>
+    <nav class="shell-nav">
+      <a href="/dashboard" class="{% if active == 'dashboard' %}on{% endif %}">Tableau de bord</a>
+      <a href="/import" class="{% if active == 'import' %}on{% endif %}">Importer</a>
+      <a href="/settings" class="{% if active == 'settings' %}on{% endif %}">Paramètres</a>
+    </nav>
+    <div class="shell-actions">
+      <div class="shell-tag">Date <b>{{ format_date(clock.today()) }}</b>{% if clock.is_simulated() %}<span class="sim">SIMULÉE</span>{% endif %}</div>
+      <a href="/dashboard" class="shell-icon" title="Notifications">{{ icon('bell') }}
+        {% if nav and nav.todo %}<i class="dot">{{ nav.todo }}</i>{% endif %}</a>
+      <div class="shell-user"><span class="avatar">{{ company[:1] }}</span><span>{{ company }}</span></div>
+    </div>
+  </header>
+
+  <aside class="sidenav">
+    <div class="nav-title">Navigation</div>
+    <a href="/dashboard" class="item {% if active == 'dashboard' and not active_case %}on{% endif %}">{{ icon('grid') }}Tableau de bord
+      {% if nav and nav.todo %}<b class="count-badge">{{ nav.todo }}</b>{% endif %}</a>
+    <a href="/import" class="item {% if active == 'import' %}on{% endif %}">{{ icon('upload') }}Importer
+      {% if nav and nav.import %}<b class="count-badge">{{ nav.import }}</b>{% endif %}</a>
+    <a href="/settings" class="item {% if active == 'settings' %}on{% endif %}">{{ icon('gear') }}Paramètres</a>
+
+    {% if nav and nav.case_list %}
+    <div class="nav-title"><span>Dossiers</span><span>{{ nav.cases }}</span></div>
+    {% for cid, name, state, alert in nav.case_list %}
+    <a href="/cases/{{ cid }}" class="item case {% if active_case == cid %}on{% endif %}" title="{{ state_labels[state] }}">
+      <i class="sdot {{ state_badge(state) }}{% if alert %} alert{% endif %}"></i>
+      <span class="mono">{{ cid }}</span><span class="nm">{{ name }}</span></a>
+    {% endfor %}
+    {% endif %}
+  </aside>
+
+  <div class="page">
+    <div class="page-header">
+      <div class="breadcrumb">{% block breadcrumb %}<a href="/dashboard">Khalass</a>{% endblock %}</div>
+      <div class="title-line">
+        <h1>{% block heading %}{% endblock %}</h1>
+        {% block pill %}{% endblock %}
+      </div>
+      <p class="subtitle">{% block subtitle %}{% endblock %}</p>
+    </div>
+    <main>
+      {% if clock.is_simulated() %}
+      <div class="sim-banner">{{ icon('calendar') }} <span><strong>Démonstration – dates simulées.</strong>
+        Nous sommes le {{ format_date(clock.today()) }}. <a href="/settings#date">Changer la date</a></span></div>
+      {% endif %}
+      {% for kind, text in messages or [] %}
+      <div class="flash {{ kind }}">{{ text }}</div>
+      {% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

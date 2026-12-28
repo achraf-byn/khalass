@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/*.db
+data/uploads/
+data/output/
+data/demo/
+data/demo_run_*.txt
+
+# Secrets and private recordings
+.env.*
+!.env.example
+*.pem
+*.key
+presentation/*.mp4

@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount, badge, icon %}
+{% set active = "dashboard" %}
+{% set active_case = d.case.case_id %}
+{% block title %}Dossier {{ d.case.case_id }}{% endblock %}
+{% block heading %}<span class="mono">{{ d.case.case_id }}</span> {{ d.client.name }}{% endblock %}
+{% block pill %}{{ badge(d.case.state, big=True) }}{% endblock %}
+{% block breadcrumb %}<a href="/dashboard">Khalass</a><a href="/dashboard">Dossiers</a>{{ d.case.case_id }}{% endblock %}
+{% block subtitle %}ICE {{ d.client.ice or "—" }} · {{ d.client.email or "pas d'e-mail" }} · {{ d.client.language|upper }}{% endblock %}
+{% block content %}
+
+{% set paid_n = d.installments|selectattr('paid_at')|list|length %}
+<div class="kpis">
+  <div class="kpi k-red">
+    <div class="kpi-label">Montant dû {{ icon('wallet') }}</div>
+    <div class="kpi-value">{{ amount(d.owed) }}</div>
+    <div class="kpi-sub">{{ format_mad(d.invoices|sum(attribute='amount_cents')) }} facturés</div>
+  </div>
+  <div class="kpi k-grey">
+    <div class="kpi-label">Retard {{ icon('clock') }}</div>
+    <div class="kpi-value">{{ d.days_late or 0 }}<small>jour(s)</small></div>
+    <div class="kpi-sub">{% if d.days_late %}depuis l'échéance{% else %}pas de retard{% endif %}</div>
+  </div>
+  <div class="kpi k-blue">
+    <div class="kpi-label">Factures {{ icon('doc') }}</div>
+    <div class="kpi-value">{{ d.invoices|length }}<small>facture(s)</small></div>
+    <div class="kpi-sub">{{ d.documents|length }} document(s)</div>
+  </div>
+  <div class="kpi k-teal">
+    <div class="kpi-label">Échéancier {{ icon('calendar') }}</div>
+    <div class="kpi-value">{% if d.installments %}{{ paid_n }}/{{ d.installments|length }}<small>payé(s)</small>{% else %}—{% endif %}</div>
+    <div class="kpi-sub">{% if d.agreement %}{{ agreement_labels[d.agreement.status] }}{% else %}pas encore d'échéancier{% endif %}</div>
+  </div>
+</div>
+
+{% if d.case.needs_manager %}
+<div class="alert-box">{{ icon('alert') }}
+  <span><strong>Réponses automatiques arrêtées.</strong> {{ d.case.manager_reason }}</span>
+</div>
+{% endif %}
+
+<div class="case-grid">
+  <!-- left: email thread -->
+  <section class="card thread">
+    <h2>Échanges e-mail <span class="count">{{ d.messages|length }}</span></h2>
+    {% for m in d.messages %}
+    <article class="mail {{ m.direction }}">
+      <div class="mail-head">
+        <span class="who">{% if m.direction == 'out' %}Nous → {{ m.recipient }}{% else %}{{ m.sender }}{% endif %}</span>
+        <span class="muted">{{ local_time(m.created_at, '%d/%m %H:%M') }}</span>
+      </div>
+      <div class="mail-subject">{{ m.subject }}</div>
+      <pre class="mail-body">{{ m.body }}</pre>
+    </article>
+    {% else %}
+    <p class="empty">Aucun e-mail pour l'instant.</p>
+    {% endfor %}
+
+    {% if email_mode == 'console' and d.messages and d.case.state not in ('PENDING', 'PAID', 'BROKEN', 'LEGAL_READY') %}
+    <form method="post" action="/cases/{{ d.case.case_id }}/simulate-reply" class="simulate" enctype="multipart/form-data">
+      <label>Simuler une réponse du client (mode console)
+        <textarea name="body" rows="4" placeholder="Bonjour, pouvons-nous payer en 3 fois…" data-keep></textarea>
+      </label>
+      <label>Pièce jointe PDF (par exemple la reconnaissance signée)
+        <input type="file" name="attachment" accept=".pdf" data-keep>
+      </label>
+      <button>Recevoir cette réponse</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <!-- right: actions, plan, invoices, timeline -->
+  <div class="side">
+    <section class="card actions-card">
+      <h2>Actions</h2>
+      <p class="muted">{{ d.next_step }}</p>
+
+      {% if d.case.state == 'PENDING' %}
+        {% if draft %}
+        <details open class="draft">
+          <summary>Brouillon du premier e-mail</summary>
+          <div class="mail-subject">{{ draft[0] }}</div>
+          <pre class="mail-body">{{ draft[1] }}</pre>
+        </details>
+        <form method="post" action="/cases/{{ d.case.case_id }}/send-first">
+          <button class="primary wide">Approuver et envoyer</button>
+        </form>
+        {% else %}
+        <p class="empty">Aucune facture échue ou à échéance dans les 5 jours.</p>
+        {% endif %}
+      {% endif %}
+
+      {% if d.case.state == 'AWAITING_APPROVAL' and d.agreement and d.agreement.status == 'proposed' %}
+      <div class="btn-row">
+        <form method="post" action="/cases/{{ d.case.case_id }}/approve-plan"><button class="primary">Valider le plan</button></form>
+        <form method="post" action="/cases/{{ d.case.case_id }}/reject-plan"><button class="ghost">Refuser le plan</button></form>
+      </div>
+      {% endif %}
+      {% if d.case.state == 'AWAITING_APPROVAL' and d.agreement and d.agreement.status == 'approved' %}
+      <p class="flash warn">Plan validé, mais la reconnaissance de dette n'est pas encore partie.</p>
+      <form method="post" action="/cases/{{ d.case.case_id }}/send-ack"><button class="primary wide">Envoyer la reconnaissance de dette</button></form>
+      {% endif %}
+
+      {% if d.case.state == 'AWAITING_SIGNATURE' %}
+        {% for doc in d.signed_pending %}
+        <div class="signed-box">
+          <div><span class="tag">Copie reçue</span> <a href="/documents/{{ doc.id }}/file" target="_blank" class="file">{{ doc.filename }}</a></div>
+          {% if doc.reason %}<div class="flash warn">{{ doc.reason }}</div>{% endif %}
+          <p class="hint">Ouvrez le PDF et vérifiez la signature et le cachet avant de confirmer.</p>
+          <form method="post" action="/cases/{{ d.case.case_id }}/confirm-signature/{{ doc.id }}"
+                onsubmit="return confirm('Confirmer que ce document est bien signé par le client ?')">
+            <button class="ok-btn wide">Confirmer la signature</button>
+          </form>
+        </div>
+        {% else %}
+        <p class="empty">En attente du PDF signé par le client.</p>
+        {% endfor %}
+      {% endif %}
+
+      {% if d.case.state == 'BROKEN' %}
+      <form method="post" action="/cases/{{ d.case.case_id }}/legal-file">
+        <button class="danger wide">Préparer le dossier</button>
+      </form>
+      {% endif %}
+
+      {% if d.case.state == 'LEGAL_READY' %}
+        {% if zip_ready %}
+        <a class="button primary wide" href="/cases/{{ d.case.case_id }}/legal-file">Télécharger le dossier (ZIP)</a>
+        {% endif %}
+        {% if lawyer_email %}
+        <form method="post" action="/cases/{{ d.case.case_id }}/send-lawyer" class="lawyer-box">
+          <label class="check"><input type="checkbox" name="confirm" value="yes" required>
+            Je confirme l'envoi du dossier à {{ lawyer_email }}</label>
+          <button class="wide">Envoyer à l'avocat</button>
+        </form>
+        {% else %}
+        <form method="post" action="/cases/{{ d.case.case_id }}/lawyer-email" class="lawyer-box">
+          <label>E-mail de l'avocat
+            <input type="email" name="lawyer_email" placeholder="avocat@exemple.ma" required data-keep>
+          </label>
+          <button class="ghost wide">Ajouter l'avocat</button>
+        </form>
+        {% endif %}
+      {% endif %}
+
+      {% if d.case.needs_manager and d.case.state not in ('BROKEN', 'LEGAL_READY') %}
+      <form method="post" action="/cases/{{ d.case.case_id }}/resume"><button class="wide">Reprendre les réponses automatiques</button></form>
+      {% endif %}
+
+      {% if d.case.state in ('REMINDED', 'NEGOTIATING') %}
+      <form method="post" action="/cases/{{ d.case.case_id }}/broken" onsubmit="return confirm('Passer ce dossier en « Promesse non tenue » ?')">
+        <button class="danger wide">Refus du client : passer en « non tenu »</button>
+      </form>
+      {% endif %}
+
+      {% if d.case.state != 'PAID' and d.invoices %}
+      <form method="post" action="/cases/{{ d.case.case_id }}/paid" onsubmit="return confirm('Confirmer que la totalité ({{ format_mad(d.owed) }}) a été reçue ?')">
+        <button class="ok-btn wide">Confirmer le paiement complet</button>
+      </form>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Échéancier</h2>
+      {% if d.agreement %}
+      <div class="muted">Statut : {{ agreement_labels[d.agreement.status] }} · total {{ format_mad(d.agreement.total_cents) }}</div>
+      {% if d.agreement.email_acceptance_at %}
+      <div class="email-accept">Accord par e-mail le {{ local_time(d.agreement.email_acceptance_at, '%d/%m/%Y') }} – en attente du PDF signé</div>
+      {% endif %}
+      {% if d.installments %}
+      {% set top = d.installments|map(attribute='amount_cents')|max %}
+      {% set paid_sum = d.installments|selectattr('paid_at')|sum(attribute='amount_cents') %}
+      {% set plan_total = d.installments|sum(attribute='amount_cents') %}
+      <div class="plan-legend mt">
+        <span><i style="background:var(--support-success)"></i>Payé</span>
+        <span><i style="background:var(--danger)"></i>En retard</span>
+        <span><i style="background:var(--viz-1)"></i>À venir</span>
+        <span style="margin-left:auto">{{ (100 * paid_sum / plan_total)|round|int if plan_total else 0 }} % réglé</span>
+      </div>
+      <div class="plan-progress"><i style="width: {{ (100 * paid_sum / plan_total) if plan_total else 0 }}%"></i></div>
+      <div class="hbars">
+        {% for i in d.installments %}
+        {% set kind = 'paid' if i.paid_at else ('late' if i.due_date < clock.today() else 'due') %}
+        <div class="hbar-row">
+          <span class="hbar-label">{{ format_date(i.due_date) }}</span>
+          <div class="hbar-track"><i class="{{ kind }}" style="width: {{ 100 * i.amount_cents / top }}%"></i></div>
+          <span class="hbar-value">{{ format_mad(i.amount_cents) }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <table class="plan mt">
+        <thead><tr><th>Date</th><th class="num">Montant</th><th>Payé</th></tr></thead>
+        {% for i in d.installments %}
+        <tr><td>{{ format_date(i.due_date) }}</td><td class="num strong">{{ format_mad(i.amount_cents) }}</td>
+            <td>{% if i.paid_at %}✓ {{ format_date(i.paid_at) }}
+              {% elif d.case.state == 'AGREED' %}
+              <form method="post" action="/cases/{{ d.case.case_id }}/installments/{{ i.id }}/paid"
+                    onsubmit="return confirm('Confirmer la réception de {{ format_mad(i.amount_cents) }} ?')">
+                <button class="ok-btn small">Paiement reçu</button>
+              </form>
+              {% if i.due_date < clock.today() %}<div class="late-tag">En retard{% if i.reminded_at %} · relancé{% endif %}</div>{% endif %}
+              {% else %}—{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="empty">Pas encore d'échéancier.</p>{% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Factures</h2>
+      <table>
+        <thead><tr><th>N°</th><th>Échéance</th><th class="num">Reste dû</th></tr></thead>
+        {% for i in d.invoices %}
+        <tr title="Montant initial : {{ format_mad(i.amount_cents) }}"><td class="mono nowrap">{{ i.number }}</td><td>{{ format_date(i.due_date) }}</td>
+            <td class="num strong">{{ format_mad(i.amount_cents - i.paid_cents) }}</td></tr>
+        {% else %}<tr><td colspan="3" class="empty">Aucune facture confirmée.</td></tr>{% endfor %}
+      </table>
+      <h3>Documents</h3>
+      <ul class="docs">
+        {% for doc in d.documents %}
+        <li><span class="tag">{{ doc_type_labels[doc.type] }}</span> <a href="/documents/{{ doc.id }}/file" target="_blank">{{ doc.filename }}</a>{% if not doc.reviewed %} <span class="muted">(à vérifier)</span>{% endif %}</li>
+        {% else %}<li class="empty">Aucun document.</li>{% endfor %}
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>{{ icon('book') }} Références juridiques <span class="count">{{ legal_refs|length }}</span></h2>
+      <div class="disclaimer">{{ legal_disclaimer }} Réservé au responsable et à l'avocat : jamais envoyé au client.</div>
+      {% for h in legal_refs %}
+      <details class="legal-ref">
+        <summary><b>{{ h.title }} – {{ h.ref }}</b><span>{{ h.source }}</span></summary>
+        <p>{{ h.excerpt }}</p>
+      </details>
+      {% else %}<p class="empty">Aucun texte chargé. Ajoutez les textes officiels dans <a href="/settings#legal">Paramètres</a>.</p>{% endfor %}
+    </section>
+
+    <section class="card">
+      <h2>Chronologie</h2>
+      <ol class="timeline">
+        {% for e in d.events %}
+        <li><span class="t-date">{{ format_date(e.app_date) }}</span> {{ e.description }}</li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Refresh every 5 seconds when something new happened, unless the user is typing.
+  (function () {
+    const url = "/cases/{{ d.case.case_id }}/version";
+    let version = "{{ version }}";
+    setInterval(async function () {
+      const typing = [...document.querySelectorAll("[data-keep]")].some(t => t.value.trim());
+      if (typing) return;
+      try {
+        const r = await fetch(url, { cache: "no-store" });
+        const v = (await r.json()).version;
+        if (v !== version) location.reload();
+      } catch (e) { /* server restarting: try again later */ }
+    }, 5000);
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount, badge, icon %}
+{% set active = "dashboard" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block breadcrumb %}<a href="/dashboard">Khalass</a>Recouvrement{% endblock %}
+{% block heading %}Tableau de bord{% endblock %}
+{% block pill %}{% if notes %}<span class="new-pill">{{ notes|length }} à traiter</span>{% endif %}{% endblock %}
+{% block subtitle %}Vue d'ensemble des créances clients · montants en dirhams (MAD){% endblock %}
+{% block content %}
+
+<div class="kpis">
+  <div class="kpi k-red">
+    <div class="kpi-label">Montant en retard {{ icon('clock') }}</div>
+    <div class="kpi-value">{{ amount(totals.overdue) }}</div>
+    <div class="kpi-sub">Échéances dépassées</div>
+  </div>
+  <div class="kpi k-blue">
+    <div class="kpi-label">Montant promis {{ icon('handshake') }}</div>
+    <div class="kpi-value">{{ amount(totals.promised) }}</div>
+    <div class="kpi-sub">Échéanciers en cours</div>
+  </div>
+  <div class="kpi k-teal">
+    <div class="kpi-label">Montant récupéré {{ icon('wallet') }}</div>
+    <div class="kpi-value">{{ amount(totals.recovered) }}</div>
+    <div class="kpi-sub">Paiements confirmés</div>
+  </div>
+  <a class="kpi k-grey" href="/import">
+    <div class="kpi-label">Dossiers clients {{ icon('folder') }}</div>
+    <div class="kpi-value">{{ rows|length }}{% if notes %}<span class="tag-plus">{{ notes|length }} à traiter</span>{% endif %}</div>
+    <div class="kpi-sub">Importer des documents →</div>
+  </a>
+</div>
+
+{% if notes %}
+<section class="card">
+  <h2>Notifications <span class="count">{{ notes|length }}</span></h2>
+  <ul class="notes">
+    {% for level, case_id, text in notes %}
+    <li class="note {{ level }}">{{ icon('alert' if level == 'alert' else 'bell') }}
+      <span><a href="/cases/{{ case_id }}" class="mono">{{ case_id }}</a> {{ text }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<div class="table-tile">
+  <div class="table-toolbar">
+    <h2>Dossiers <span class="count">{{ rows|length }}</span></h2>
+    <form method="post" action="/daily-check"><button class="ghost small">Lancer la vérification du jour</button></form>
+  </div>
+  {% if rows %}
+  <table class="cases">
+    <thead><tr><th>Dossier</th><th>Client</th><th>État</th><th class="num">Montant dû</th><th class="num">Retard</th><th>Prochaine étape</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr onclick="location.href='/cases/{{ r.case.case_id }}'" class="clickable">
+        <td><a href="/cases/{{ r.case.case_id }}">{{ r.case.case_id }}</a></td>
+        <td class="strong">{{ r.client.name }}</td>
+        <td>{{ badge(r.case.state) }}{% if r.case.needs_manager %} <span class="flag" title="{{ r.case.manager_reason }}">⚠</span>{% endif %}</td>
+        <td class="num strong">{{ format_mad(r.owed) }}</td>
+        <td class="num">{% if r.days_late %}{{ r.days_late }} j{% else %}—{% endif %}</td>
+        <td>{{ r.next_step }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty" style="padding:0 1rem 1rem">Aucun dossier. Commencez par <a href="/import">importer vos clients</a>.</p>{% endif %}
+</div>
+
+{% if rows %}
+<section class="card">
+  <div class="card-head">
+    <h2>Balance âgée des impayés</h2>
+    <span class="muted">Reste dû par ancienneté du retard</span>
+  </div>
+  <div class="hbars">
+    {% for label, value, pct, color in chart.aging %}
+    <div class="hbar-row">
+      <span class="hbar-label">{{ label }}</span>
+      <div class="hbar-track"><i style="width: {{ pct }}%; background: {{ color }}"></i></div>
+      <span class="hbar-value">{{ format_mad(value) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if rows %}
+<div class="dash-grid">
+  <section class="card">
+    <h2>Recouvrement par dossier</h2>
+    {% set inv = chart.bars|sum(attribute='invoiced') %}
+    <div class="figures">
+      <div><div class="figure-label">Facturé</div><div class="figure-value">{{ amount(inv) }}</div></div>
+      <div><div class="figure-label">Récupéré</div><div class="figure-value">{{ amount(totals.recovered) }}</div></div>
+      <div><div class="figure-label">Taux de recouvrement</div>
+        <div class="figure-value">{{ ((100 * totals.recovered / inv) if inv else 0)|round|int }}<small>%</small></div></div>
+    </div>
+    <div class="legend"><span><i style="background:var(--viz-1)"></i>Facturé</span><span><i style="background:var(--viz-2)"></i>Récupéré</span></div>
+    <div class="chart">
+      <div class="axis">{% for t in chart.ticks %}<span>{{ short_mad(t) }}</span>{% endfor %}</div>
+      <div class="plot">
+        <div class="gridlines">{% for t in chart.ticks %}<i></i>{% endfor %}</div>
+        {% for b in chart.bars %}
+        <a class="group" href="/cases/{{ b.case_id }}">
+          <div class="bar inv" style="height: {{ b.h_invoiced }}%"><span class="tip">{{ format_mad(b.invoiced) }}<br><small>{{ b.name }} · facturé</small></span></div>
+          <div class="bar rec" style="height: {{ b.h_recovered }}%"><span class="tip">{{ format_mad(b.recovered) }}<br><small>récupéré</small></span></div>
+          <span class="group-label">{{ b.case_id }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Répartition des montants</h2>
+    <div class="meter">{% for color, label, value, pct in chart.bubbles %}{% if value %}<i style="width: {{ pct }}%; background: {{ color }}" title="{{ label }}"></i>{% endif %}{% endfor %}</div>
+    <div class="meter-legend">
+      {% for color, label, value, pct in chart.bubbles %}
+      <div><span><i style="background: {{ color }}"></i>{{ label }}</span><b>{{ format_mad(value) }}</b></div>
+      {% endfor %}
+    </div>
+    <h3>Taux par dossier</h3>
+    {% for b in chart.bars %}
+    <div class="target">
+      <div class="target-head"><span><span class="mono">{{ b.case_id }}</span> {{ b.name }}</span><span>{{ b.pct }} %</span></div>
+      <div class="track"><i style="width: {{ b.pct }}%"></i></div>
+    </div>
+    {% endfor %}
+  </section>
+</div>
+{% endif %}
+
+<div class="table-tile">
+  <div class="table-toolbar"><h2>Messages non associés <span class="count">{{ unmatched|length }}</span></h2></div>
+  {% if unmatched %}
+  <table>
+    <thead><tr><th>Expéditeur</th><th>Objet</th><th>Reçu</th></tr></thead>
+    {% for m in unmatched %}
+    <tr><td>{{ m.sender }}</td><td>{{ m.subject }}</td><td>{{ local_time(m.created_at, '%d/%m/%Y %H:%M') }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="empty" style="padding:0 1rem 1rem">Aucun message non associé.</p>{% endif %}
+</div>
+{% endblock %}

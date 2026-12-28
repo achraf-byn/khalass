@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% set active = "import" %}
+{% block title %}Importer{% endblock %}
+{% block heading %}Importer{% endblock %}
+{% block breadcrumb %}<a href="/dashboard">Khalass</a>Données{% endblock %}
+{% block subtitle %}Clients, factures et documents : tout passe par une vérification{% endblock %}
+{% block content %}
+
+<div class="grid2">
+  <section class="card">
+    <h2>1. Liste des clients</h2>
+    <p class="hint">Fichier .csv ou .xlsx avec les colonnes <code>name, ice, email, language</code>.
+      Chaque client reçoit un dossier KH-xxx.</p>
+    <form method="post" action="/import/clients" enctype="multipart/form-data" class="row">
+      <input type="file" name="file" accept=".csv,.xlsx" required>
+      <button>Importer les clients</button>
+    </form>
+    <details>
+      <summary>Ajouter un client à la main</summary>
+      <form method="post" action="/import/client" class="stack">
+        <label>Nom <input name="name" required></label>
+        <label>ICE (15 chiffres) <input name="ice" inputmode="numeric" pattern="\d{15}"></label>
+        <label>E-mail <input name="email" type="email"></label>
+        <label>Langue
+          <select name="language"><option value="fr">Français</option><option value="en">Anglais</option></select>
+        </label>
+        <button>Ajouter</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>2. Documents</h2>
+    <p class="hint">Factures, contrats, bons de livraison : .pdf, .docx, .csv ou .xlsx.
+      Rien n'est utilisé avant votre vérification.</p>
+    <form method="post" action="/import/documents" enctype="multipart/form-data" class="row">
+      <input type="file" name="files" accept=".pdf,.docx,.csv,.xlsx,.doc" multiple required>
+      <button>Envoyer les documents</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Clients <span class="count">{{ clients|length }}</span></h2>
+  {% if clients %}
+  <table>
+    <thead><tr><th>Dossier</th><th>Nom</th><th>ICE</th><th>E-mail</th><th>Langue</th></tr></thead>
+    <tbody>
+    {% for c in clients %}
+      <tr><td class="mono strong">{{ c.case_id }}</td><td>{{ c.name }}</td><td class="mono">{{ c.ice or "—" }}</td>
+          <td>{{ c.email or "⚠ à choisir" }}</td><td>{{ c.language|upper }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">Aucun client. Importez d'abord la liste des clients.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>3. À vérifier <span class="count">{{ to_review|length }}</span></h2>
+  <p class="hint">Contrôlez et corrigez les champs lus dans chaque document, puis confirmez.</p>
+  {% for doc, data in to_review %}
+  {% set client = clients_by_case.get(doc.case_id) %}
+  <form method="post" action="/documents/{{ doc.id }}/confirm" class="review">
+    <div class="review-head">
+      <span class="tag">{{ doc_type_labels[doc.type] }}</span>
+      <a href="/documents/{{ doc.id }}/file" target="_blank" class="file">{{ doc.filename }}</a>
+      {% if data.match %}<span class="muted">trouvé par {{ {"ice": "ICE", "email": "e-mail", "name": "nom", "manual": "choix manuel"}[data.match] }}</span>{% endif %}
+    </div>
+    {% for w in data.warnings or [] %}<div class="flash warn">{{ w }}</div>{% endfor %}
+    <div class="fields">
+      <label>Client
+        <select name="case_id" required>
+          {% for c in clients %}<option value="{{ c.case_id }}" {% if c.case_id == doc.case_id %}selected{% endif %}>{{ c.case_id }} – {{ c.name }}</option>{% endfor %}
+        </select>
+      </label>
+      {% if doc.type == "invoice" and data.kind == "table" %}
+        </div>
+        <table class="compact">
+          <thead><tr><th>Ligne</th><th>N° facture</th><th>Montant (MAD)</th><th>Date</th><th>Échéance</th></tr></thead>
+          {% for r in data.rows %}
+          <tr><td>{{ r.line }}</td>
+            <td><input name="number_{{ loop.index0 }}" value="{{ r.number }}" required></td>
+            <td><input name="amount_{{ loop.index0 }}" value="{{ '%.2f'|format(r.amount_cents / 100) }}" required></td>
+            <td><input type="date" name="issue_date_{{ loop.index0 }}" value="{{ r.issue_date or '' }}"></td>
+            <td><input type="date" name="due_date_{{ loop.index0 }}" value="{{ r.due_date }}" required></td></tr>
+          {% for w in r.warnings %}<tr><td colspan="5" class="flash warn">{{ w }}</td></tr>{% endfor %}
+          {% endfor %}
+        </table>
+        <div class="fields">
+      {% elif doc.type == "invoice" %}
+        <label>N° facture <input name="number" value="{{ data.number or '' }}" required></label>
+        <label>Montant TTC (MAD) <input name="amount" value="{{ '%.2f'|format(data.amount_cents / 100) if data.amount_cents else '' }}" required></label>
+        <label>Date de facture <input type="date" name="issue_date" value="{{ data.issue_date or '' }}"></label>
+        <label>Échéance <input type="date" name="due_date" value="{{ data.due_date or '' }}" required></label>
+      {% else %}
+        <label>Référence <input value="{{ data.number or '—' }}" disabled></label>
+      {% endif %}
+      {% if client and not client.email and data.emails %}
+        <label>E-mail du client
+          <select name="client_email">
+            <option value="">— choisir —</option>
+            {% for e in data.emails %}<option>{{ e }}</option>{% endfor %}
+          </select>
+        </label>
+      {% endif %}
+    </div>
+    <div class="actions">
+      <button class="primary">Confirmer</button>
+      <button formaction="/documents/{{ doc.id }}/delete" class="ghost" onclick="return confirm('Supprimer ce fichier ?')">Supprimer</button>
+    </div>
+  </form>
+  {% else %}<p class="empty">Rien à vérifier.</p>{% endfor %}
+</section>
+
+<section class="card quarantine">
+  <h2>Fichiers à vérifier <span class="count">{{ quarantined|length }}</span></h2>
+  <p class="hint">Fichiers mis de côté. Ils ne sont jamais supprimés automatiquement.</p>
+  {% if quarantined %}
+  <table>
+    <thead><tr><th>Fichier</th><th>Raison</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for doc, data in quarantined %}
+      <tr>
+        <td><a href="/documents/{{ doc.id }}/file" target="_blank">{{ doc.filename }}</a></td>
+        <td class="reason">{{ doc.reason }}</td>
+        <td class="actions">
+          <form method="post" action="/documents/{{ doc.id }}/delete" onsubmit="return confirm('Supprimer ce fichier ?')">
+            <button class="ghost">Supprimer</button>
+          </form>
+          {% if not (doc.filename.lower().endswith('.csv') or doc.filename.lower().endswith('.xlsx')) %}
+          <form method="post" action="/documents/{{ doc.id }}/reclassify" class="row">
+            <select name="type">
+              <option value="invoice">Facture</option><option value="contract">Contrat</option>
+              <option value="delivery_note">Bon de livraison</option>
+            </select>
+            <select name="case_id" required>
+              <option value="">Client…</option>
+              {% for c in clients %}<option value="{{ c.case_id }}">{{ c.case_id }} – {{ c.name }}</option>{% endfor %}
+            </select>
+            <button>Reclasser</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">Aucun fichier mis de côté.</p>{% endif %}
+</section>
+{% endblock %}

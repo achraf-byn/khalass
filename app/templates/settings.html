@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% set active = "settings" %}
+{% block title %}Paramètres{% endblock %}
+{% block heading %}Paramètres{% endblock %}
+{% block breadcrumb %}<a href="/dashboard">Khalass</a>Administration{% endblock %}
+{% block subtitle %}Limites de négociation, e-mail, textes juridiques, avocat et date de démonstration{% endblock %}
+{% block content %}
+
+<div class="grid2">
+  <section class="card">
+    <h2>Limites de négociation</h2>
+    <p class="hint">Appliquées par le programme. Le client ne peut pas les changer.</p>
+    <form method="post" action="/settings/limits" class="stack">
+      <label>Nombre maximum de paiements (premier compris)
+        <input type="number" name="max_payments" min="1" max="12" value="{{ limits.max_payments }}" required></label>
+      <label>Premier paiement minimum (% du total)
+        <input type="number" name="min_first_pct" min="0" max="100" value="{{ limits.min_first_pct }}" required></label>
+      <label>Dernier paiement au plus tard (jours après la proposition)
+        <input type="number" name="max_days" min="1" max="365" value="{{ limits.max_days }}" required></label>
+      <button>Enregistrer les limites</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Avocat</h2>
+    <form method="post" action="/settings/lawyer" class="stack">
+      <label>E-mail de l'avocat (facultatif)
+        <input type="email" name="lawyer_email" value="{{ lawyer_email }}"></label>
+      <button>Enregistrer</button>
+    </form>
+
+    <h2 class="mt" id="date">Simuler la date</h2>
+    <p class="hint">Pour la démonstration : toute l'application utilise cette date.</p>
+    <form method="post" action="/settings/date" class="row">
+      <input type="date" name="date" value="{{ clock.today().isoformat() }}" required>
+      <button>Simuler la date</button>
+    </form>
+    {% if clock.is_simulated() %}
+    <form method="post" action="/settings/date/clear" class="mt">
+      <button class="ghost">Revenir à la vraie date</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid2">
+  <section class="card" id="email">
+    <h2>{{ icon('mail') }} Messagerie</h2>
+    <p class="hint">Réglée dans le fichier <code>.env</code> (jamais affichée ici : le mot de passe reste secret).
+      Vérifiez la connexion avec <code>uv run python -m app.mailer</code>.</p>
+    <table class="info">
+      <tr><td>Mode</td><td class="strong">{{ email_mode }}{% if email_mode == 'console' %} (aucun e-mail réel envoyé){% endif %}</td></tr>
+      <tr><td>Adresse d'envoi</td><td>{{ mail.address or "— (GMAIL_ADDRESS)" }}</td></tr>
+      <tr><td>Mot de passe d'application</td><td>{% if mail.password_set %}✓ renseigné{% else %}— (GMAIL_APP_PASSWORD){% endif %}</td></tr>
+      <tr><td>Serveur d'envoi (SMTP)</td><td class="mono">{{ mail.smtp }}</td></tr>
+      <tr><td>Serveur de réception (IMAP)</td><td class="mono">{{ mail.imap }}</td></tr>
+      <tr><td>Destinataires autorisés</td><td>{{ mail.allowlist|join(', ') or "— (EMAIL_ALLOWLIST : aucun envoi réel possible)" }}</td></tr>
+    </table>
+  </section>
+
+  <section class="card" id="legal">
+    <h2>{{ icon('book') }} Textes juridiques <span class="count">{{ legal_sources|length }}</span></h2>
+    <p class="hint">Ajoutez les textes officiels (PDF, DOCX, TXT). Ils sont découpés par article et cherchés
+      localement, sans IA et sans coût. Les extraits apparaissent dans le dossier et le dossier avocat,
+      jamais dans les e-mails aux clients.</p>
+    <form method="post" action="/settings/legal/upload" enctype="multipart/form-data" class="row">
+      <input type="file" name="files" multiple accept=".pdf,.docx,.txt,.md" required style="flex:1">
+      <button>Ajouter</button>
+    </form>
+    <table class="compact mt">
+      <thead><tr><th>Texte</th><th class="num">Articles</th></tr></thead>
+      {% for file, title, n in legal_sources %}
+      <tr><td><span class="strong">{{ title }}</span><br><span class="muted mono" style="font-size:.8rem">{{ file }}</span></td><td class="num">{{ n }}</td></tr>
+      {% else %}<tr><td colspan="2" class="empty">Aucun texte. Dossier : <code>{{ legal_dir }}</code></td></tr>{% endfor %}
+    </table>
+    <form method="post" action="/settings/legal/reindex" class="mt"><button class="ghost small">Réindexer le dossier</button></form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Fonctionnement</h2>
+  <table class="info">
+    <tr><td>Mode IA</td><td class="strong">{{ llm_mode }}</td></tr>
+    <tr><td>Coût IA consommé</td><td class="strong">${{ '%.4f'|format(spent) }} sur ${{ '%.2f'|format(budget) }}</td></tr>
+    <tr><td>Entreprise</td><td>{{ company_name or "— (COMPANY_NAME dans .env)" }} · ICE {{ company_ice or "—" }}</td></tr>
+  </table>
+</section>
+{% endblock %}
