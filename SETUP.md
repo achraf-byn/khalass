@@ -24,7 +24,7 @@ Also set a $3 spend limit in the Console: it is the only limit that applies outs
 **Cheapest test (one client, one run, about 6 AI calls, around one cent):**
 
 ```powershell
-uv run python -m scripts.run_demo --live --only KH-001
+uv run python -m tests.run_demo --live --only KH-001
 ```
 
 It uses a temporary database and console email, so no real mail is sent.

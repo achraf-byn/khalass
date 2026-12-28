@@ -21,7 +21,7 @@ from app.models import (
     Agreement, AgreementStatus, Case, CaseState as S, Direction, DocType, Document, Installment, Invoice, Message,
 )
 from app.workflow import IllegalTransition, daily_check
-from scripts.make_demo_files import make_demo_files
+from tests.demo_files import make_demo_files
 
 KH001_REPLY = ("Bonjour, pouvons-nous payer en 3 fois : 18 000 MAD le 21/12/2026, "
                "21 000 MAD le 15/01/2027 et 21 000 MAD le 05/02/2027 ?")

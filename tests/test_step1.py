@@ -10,7 +10,7 @@ from app import clock
 from app.events import log_event
 from app.ingest import import_clients, normalize_ice
 from app.models import Case, CaseState, Client, Event, Invoice
-from scripts.make_demo_files import make_demo_files
+from tests.demo_files import make_demo_files
 
 
 @pytest.fixture

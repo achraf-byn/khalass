@@ -1,9 +1,9 @@
 """Play the whole section 13 demo through the app's pages, N times in a row, and check every step.
 
-    uv run python -m scripts.run_demo            # LLM_MODE from .env (mock by default)
-    uv run python -m scripts.run_demo --live     # real Claude calls (costs a few cents)
-    uv run python -m scripts.run_demo --runs 1
-    uv run python -m scripts.run_demo --live --only KH-001   # one client, one run: the cheapest live test
+    uv run python -m tests.run_demo            # LLM_MODE from .env (mock by default)
+    uv run python -m tests.run_demo --live     # real Claude calls (costs a few cents)
+    uv run python -m tests.run_demo --runs 1
+    uv run python -m tests.run_demo --live --only KH-001   # one client, one run: the cheapest live test
 
 Each run uses its own temporary database and folders: data/khalass.db is never touched.
 Email is always in console mode here (client replies are typed by the script); the Gmail
@@ -36,7 +36,7 @@ from app.models import (
     Case, CaseState as S, Client, Direction, DocStatus, DocType, Document, Event, Installment, Invoice, LLMCall,
     Message,
 )
-from scripts.make_demo_files import make_demo_files
+from tests.demo_files import make_demo_files
 
 # Fictional supplier printed on the demo documents.
 COMPANY = ("Matériaux Al Baraka SARL", "001122334000055", "facturation@albaraka.example")

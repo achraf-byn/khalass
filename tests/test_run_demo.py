@@ -2,8 +2,8 @@
 
 from app import clock
 from app.config import settings
-from scripts.make_demo_files import make_demo_files
-from scripts.run_demo import COMPANY, Demo
+from tests.demo_files import make_demo_files
+from tests.run_demo import COMPANY, Demo
 
 
 def test_full_demo_passes_in_mock_mode(tmp_path, monkeypatch):

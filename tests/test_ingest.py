@@ -14,7 +14,7 @@ from app.ingest import DOC_REFUSED, ReviewError, confirm_document, ingest_file, 
 from app.main import app
 from app.models import Case, CaseState, DocStatus, DocType, Document, Invoice
 from app.workflow import transition
-from scripts.make_demo_files import make_demo_files
+from tests.demo_files import make_demo_files
 
 DEMO_DOCS = ["facture_F120.pdf", "contrat_atlas.docx", "facture_F121.pdf", "BL_sud.pdf", "cv_ahmed.pdf"]
 

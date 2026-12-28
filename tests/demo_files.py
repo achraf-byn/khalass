@@ -1,6 +1,6 @@
 """Generate the fictional demo files of section 13 into data/demo/.
 
-Usage:  uv run python scripts/make_demo_files.py [output_dir]
+Usage:  uv run python tests/demo_files.py [output_dir]
 
 All names, ICEs and emails are fictional. Set COMPANY_NAME / COMPANY_ICE / COMPANY_EMAIL
 in .env to the SUPPLIER values below so the supplier is never matched as a client.
