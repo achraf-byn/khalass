@@ -14,4 +14,4 @@ data/demo_run_*.txt
 !.env.example
 *.pem
 *.key
-presentation/*.mp4
+presentation/
